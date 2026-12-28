@@ -1,0 +1,383 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#070817">
+  <meta name="description" content="Vexora AI Detector is a privacy-focused workspace for checking whether images and videos may be AI-generated.">
+  <meta name="robots" content="index,follow">
+  <title>Vexora AI Detector — Image & Video Analysis</title>
+  <style>
+    :root{
+      --bg:#070817;--panel:#0e1228;--panel2:#101a35;--text:#f7f8ff;--muted:#aeb8d4;
+      --pink:#ff22c8;--pink2:#b517ff;--blue:#16bfff;--line:rgba(150,169,255,.2);
+      --glow-p:0 0 24px rgba(255,34,200,.2);--glow-b:0 0 24px rgba(22,191,255,.18);
+      --radius:22px;--max:1180px;
+    }
+    *{box-sizing:border-box}
+    html{scroll-behavior:smooth}
+    body{margin:0;background:radial-gradient(ellipse at 12% 12%,rgba(181,23,255,.13),transparent 32%),radial-gradient(ellipse at 88% 28%,rgba(22,191,255,.11),transparent 32%),var(--bg);color:var(--text);font-family:Inter,ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;line-height:1.55}
+    a{color:inherit;text-decoration:none}
+    button,input{font:inherit}
+    button{cursor:pointer}
+    .container{width:min(var(--max),calc(100% - 40px));margin:auto}
+    .topline{height:2px;background:linear-gradient(90deg,var(--pink),#a52cff,var(--blue))}
+    header{position:sticky;top:0;z-index:20;background:rgba(7,8,23,.88);backdrop-filter:blur(18px);border-bottom:1px solid var(--line)}
+    .nav{height:76px;display:flex;align-items:center;justify-content:space-between;gap:20px}
+    .brand{display:flex;align-items:center;gap:11px;font-size:27px;font-weight:850;letter-spacing:-1px}
+    .brand-mark{width:39px;height:39px;display:grid;place-items:center;color:white;font-weight:950;font-size:25px;font-style:italic;background:linear-gradient(135deg,var(--pink),#8a24ff 55%,var(--blue));clip-path:polygon(0 0,100% 0,70% 100%,48% 65%,25% 100%)}
+    .navlinks{display:flex;align-items:center;gap:8px}
+    .navlinks a{font-size:14px;color:#d8def4;padding:10px 13px;border-radius:999px;transition:.2s}
+    .navlinks a:hover,.navlinks a.active{background:linear-gradient(100deg,rgba(255,34,200,.2),rgba(22,191,255,.16));color:white}
+    .menu-btn{display:none;background:transparent;border:1px solid var(--line);color:white;border-radius:12px;padding:8px 12px;font-size:21px}
+    .hero{position:relative;overflow:hidden;padding:68px 0 36px}
+    .hero:before{content:"";position:absolute;width:440px;height:440px;border-radius:50%;right:-150px;top:-120px;background:radial-gradient(circle,rgba(22,191,255,.18),transparent 68%);pointer-events:none}
+    .hero-grid{display:grid;grid-template-columns:1.1fr .9fr;gap:35px;align-items:center}
+    .eyebrow{display:inline-flex;align-items:center;gap:9px;padding:8px 14px;border:1px solid rgba(255,34,200,.55);border-right-color:rgba(22,191,255,.65);border-radius:999px;color:#f5d9ff;background:rgba(181,23,255,.08);font-size:13px;font-weight:750}
+    h1{font-size:clamp(42px,6vw,70px);line-height:1.04;letter-spacing:-2.8px;margin:20px 0 16px}
+    .gradient-text{background:linear-gradient(95deg,var(--pink),#b64cff 48%,var(--blue));-webkit-background-clip:text;background-clip:text;color:transparent}
+    .hero-copy{font-size:clamp(17px,2vw,21px);color:#d4daf0;max-width:650px;margin:0 0 22px}
+    .trust-row{display:flex;flex-wrap:wrap;gap:17px;color:#e5e9fa;font-size:14px}
+    .trust-row span:before{content:"✓";display:inline-grid;place-items:center;width:20px;height:20px;margin-right:7px;border-radius:50%;background:linear-gradient(135deg,var(--pink),#8b37ff);font-weight:900}
+    .hero-art{min-height:300px;position:relative;display:grid;place-items:center}
+    .orb{width:min(330px,80vw);aspect-ratio:1;border-radius:50%;background:radial-gradient(circle at 35% 32%,rgba(255,34,200,.22),transparent 34%),radial-gradient(circle at 70% 68%,rgba(22,191,255,.24),transparent 40%),linear-gradient(145deg,#151633,#080b1c);border:1px solid rgba(135,151,255,.28);box-shadow:0 0 75px rgba(91,54,255,.19),inset 0 0 50px rgba(22,191,255,.08);position:relative}
+    .orb:before,.orb:after{content:"";position:absolute;inset:18%;border:1px solid rgba(22,191,255,.42);border-radius:50%;transform:rotate(-28deg) scaleX(1.4)}
+    .orb:after{inset:29%;border-color:rgba(255,34,200,.55);transform:rotate(48deg) scaleX(1.5)}
+    .orb-core{position:absolute;inset:34%;border-radius:50%;background:radial-gradient(circle at 35% 30%,#f5caff,#9d31ff 42%,#152c7b 75%);box-shadow:0 0 35px rgba(181,23,255,.55),0 0 60px rgba(22,191,255,.25)}
+    .float-chip{position:absolute;padding:11px 15px;border:1px solid var(--line);border-radius:14px;background:rgba(12,17,42,.88);box-shadow:var(--glow-b);font-size:13px;font-weight:750}
+    .chip-one{top:22%;left:0;border-color:rgba(255,34,200,.5)}
+    .chip-two{right:0;bottom:22%;border-color:rgba(22,191,255,.55)}
+    .section-title{text-align:center;margin:22px 0 28px}
+    .section-title h2{font-size:clamp(26px,4vw,36px);margin:0 0 7px;letter-spacing:-1px}
+    .section-title p{color:var(--muted);margin:0}
+    .detectors{display:grid;grid-template-columns:1fr 1fr;gap:22px;align-items:stretch;padding-bottom:28px}
+    .detector-card{background:linear-gradient(145deg,rgba(17,21,49,.97),rgba(9,13,31,.97));border:1px solid var(--line);border-radius:var(--radius);padding:24px;position:relative;overflow:hidden;box-shadow:0 15px 45px rgba(0,0,0,.18)}
+    .detector-card.image{border-color:rgba(255,34,200,.5);box-shadow:var(--glow-p)}
+    .detector-card.video{border-color:rgba(22,191,255,.5);box-shadow:var(--glow-b)}
+    .card-head{display:flex;align-items:center;gap:15px;margin-bottom:19px}
+    .iconbox{width:56px;height:56px;flex:0 0 56px;display:grid;place-items:center;border-radius:16px;font-size:27px;background:linear-gradient(135deg,var(--pink),#8728ff);box-shadow:var(--glow-p)}
+    .video .iconbox{background:linear-gradient(135deg,#087bff,var(--blue));box-shadow:var(--glow-b)}
+    .card-head h3{font-size:22px;margin:0 0 3px}
+    .card-head p{margin:0;color:var(--muted);font-size:14px}
+    .dropzone{min-height:158px;border:1.5px dashed rgba(255,255,255,.4);border-radius:17px;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:18px;gap:5px;background:rgba(5,8,23,.45);transition:.2s;cursor:pointer}
+    .image .dropzone:hover,.image .dropzone.dragover{border-color:var(--pink);background:rgba(255,34,200,.07)}
+    .video .dropzone:hover,.video .dropzone.dragover{border-color:var(--blue);background:rgba(22,191,255,.07)}
+    .upload-symbol{font-size:31px;line-height:1;color:#f15bff}
+    .video .upload-symbol{color:var(--blue)}
+    .dropzone strong{font-size:15px}
+    .dropzone small{color:var(--muted)}
+    .browse-pink{color:#ff62d9;font-weight:800}
+    .browse-blue{color:#51d5ff;font-weight:800}
+    .file-meta{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;color:var(--muted);font-size:12px;margin:10px 2px 13px}
+    .preview{display:none;margin:12px 0;border:1px solid var(--line);border-radius:14px;padding:10px;background:rgba(0,0,0,.2)}
+    .preview.show{display:block}
+    .preview img,.preview video{display:block;max-width:100%;max-height:220px;margin:auto;border-radius:9px}
+    .preview-row{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:8px;font-size:12px;color:var(--muted);overflow-wrap:anywhere}
+    .remove-btn{border:1px solid rgba(255,100,130,.4);background:rgba(255,70,110,.1);color:#ff9db6;border-radius:8px;padding:5px 9px}
+    .analyze-btn{width:100%;border:0;border-radius:999px;padding:14px 18px;color:white;font-weight:850;font-size:16px;background:linear-gradient(100deg,var(--pink),#9a24ff);box-shadow:0 7px 24px rgba(255,34,200,.22);transition:transform .2s,filter .2s}
+    .video .analyze-btn{background:linear-gradient(100deg,#087bff,#09c8ee);box-shadow:0 7px 24px rgba(22,191,255,.2)}
+    .analyze-btn:hover{transform:translateY(-2px);filter:brightness(1.12)}
+    .analyze-btn:disabled{opacity:.45;cursor:not-allowed;transform:none}
+    .status{display:none;margin-top:13px;padding:12px;border-radius:12px;font-size:13px;color:#e8edff;background:rgba(22,191,255,.08);border:1px solid rgba(22,191,255,.25)}
+    .status.show{display:block}
+    .ad-slot{margin:8px auto 30px;min-height:90px;max-width:970px;border:1px dashed rgba(174,184,212,.35);border-radius:14px;display:grid;place-items:center;text-align:center;color:#8390b2;font-size:12px;letter-spacing:.4px;background:rgba(255,255,255,.015);padding:12px}
+    .features{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin:0 0 55px}
+    .feature{padding:19px;border:1px solid var(--line);border-radius:17px;background:rgba(16,22,49,.72)}
+    .feature b{display:block;margin:8px 0 4px}
+    .feature p{margin:0;color:var(--muted);font-size:13px}
+    .feature-icon{font-size:23px}
+    .steps{display:grid;grid-template-columns:repeat(3,1fr);gap:16px;margin-bottom:28px}
+    .step{display:flex;gap:13px;align-items:flex-start;padding:19px;border:1px solid var(--line);border-radius:17px;background:rgba(14,18,40,.78)}
+    .step-num{width:35px;height:35px;flex:0 0 35px;display:grid;place-items:center;border-radius:50%;font-weight:900;background:linear-gradient(135deg,var(--pink),#8b2cff)}
+    .step h3{margin:1px 0 4px;font-size:16px}
+    .step p{margin:0;color:var(--muted);font-size:13px}
+    .notice{margin:0 0 58px;padding:17px 20px;border-radius:16px;border:1px solid rgba(255,34,200,.38);background:linear-gradient(100deg,rgba(255,34,200,.08),rgba(22,191,255,.07));color:#dce4ff;font-size:13px}
+    .notice strong{color:white}
+    .legal{display:grid;grid-template-columns:1fr 1fr;gap:18px;margin-bottom:50px}
+    .legal article{padding:20px;border:1px solid var(--line);border-radius:16px;background:rgba(14,18,40,.6)}
+    .legal h3{margin:0 0 7px}.legal p{margin:0;color:var(--muted);font-size:13px}
+    footer{border-top:1px solid var(--line);background:rgba(4,6,18,.75);padding:25px 0}
+    .footer-inner{display:flex;align-items:center;justify-content:space-between;gap:15px;flex-wrap:wrap}
+    .footer-inner p{color:var(--muted);font-size:12px;margin:0}
+    .footer-links{display:flex;gap:18px;color:#d9e0f6;font-size:12px}
+    .toast{position:fixed;left:50%;bottom:22px;transform:translate(-50%,20px);opacity:0;pointer-events:none;z-index:50;background:#171d3b;border:1px solid rgba(255,34,200,.5);box-shadow:var(--glow-p);padding:12px 17px;border-radius:12px;color:white;font-size:13px;transition:.25s;max-width:calc(100% - 30px);text-align:center}
+    .toast.show{opacity:1;transform:translate(-50%,0)}
+    @media(max-width:900px){
+      .navlinks{gap:0}.navlinks a{padding:9px;font-size:12px}
+      .hero-grid{grid-template-columns:1fr .65fr}.hero-art{min-height:230px}
+      .detector-card{padding:19px}.features{grid-template-columns:repeat(2,1fr)}
+    }
+    @media(max-width:680px){
+      .container{width:min(100% - 28px,var(--max))}
+      .nav{height:66px}.brand{font-size:23px}.brand-mark{width:34px;height:34px}
+      .menu-btn{display:block}
+      .navlinks{display:none;position:absolute;top:66px;left:0;right:0;padding:10px 14px 16px;background:rgba(7,8,23,.98);border-bottom:1px solid var(--line);flex-direction:column;align-items:stretch}
+      .navlinks.open{display:flex}.navlinks a{font-size:14px;padding:12px 14px}
+      .hero{padding:43px 0 23px}.hero-grid{grid-template-columns:1fr;gap:12px}
+      h1{font-size:45px;letter-spacing:-1.8px;margin:16px 0 12px}
+      .hero-copy{font-size:16px}.hero-art{min-height:190px}
+      .orb{width:190px}.chip-one{left:5%;top:15%}.chip-two{right:4%;bottom:13%}
+      .trust-row{gap:9px 13px;font-size:12px}
+      .detectors{grid-template-columns:1fr;gap:16px}
+      .detector-card{padding:17px;border-radius:19px}
+      .card-head h3{font-size:19px}.card-head p{font-size:12px}
+      .iconbox{width:48px;height:48px;flex-basis:48px}
+      .dropzone{min-height:140px}
+      .features{gap:10px}.feature{padding:14px}
+      .steps{grid-template-columns:1fr;gap:10px}
+      .step{padding:15px}
+      .legal{grid-template-columns:1fr}
+      .footer-inner{justify-content:center;text-align:center;flex-direction:column}
+      .footer-links{justify-content:center;flex-wrap:wrap}
+      .ad-slot{min-height:75px}
+    }
+    @media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}*,*:before,*:after{transition:none!important;animation:none!important}}
+  </style>
+</head>
+<body>
+  <div class="topline"></div>
+  <header>
+    <div class="container nav">
+      <a class="brand" href="#home" aria-label="Vexora home"><span class="brand-mark">V</span><span>Vexora</span></a>
+      <button class="menu-btn" id="menuBtn" aria-label="Open navigation" aria-expanded="false">☰</button>
+      <nav class="navlinks" id="navLinks" aria-label="Main navigation">
+        <a class="active" href="#home">Home</a>
+        <a href="#image-detector">AI Image Detector</a>
+        <a href="#video-detector">AI Video Detector</a>
+        <a href="#how-it-works">How It Works</a>
+        <a href="#privacy">Privacy</a>
+      </nav>
+    </div>
+  </header>
+
+  <main id="home">
+    <section class="hero">
+      <div class="container hero-grid">
+        <div>
+          <span class="eyebrow">✦ &nbsp; ADVANCED AI MEDIA ANALYSIS</span>
+          <h1>Vexora <span class="gradient-text">AI Detector</span></h1>
+          <p class="hero-copy">Explore whether an image or video may have been generated or altered using AI.</p>
+          <div class="trust-row"><span>Simple to use</span><span>Privacy focused</span><span>Image + Video</span></div>
+        </div>
+        <div class="hero-art" aria-hidden="true">
+          <div class="orb"><div class="orb-core"></div></div>
+          <div class="float-chip chip-one">✦ REAL OR AI?</div>
+          <div class="float-chip chip-two">▣ MEDIA ANALYSIS</div>
+        </div>
+      </div>
+    </section>
+
+    <section class="container" aria-labelledby="detectorHeading">
+      <div class="section-title">
+        <h2 id="detectorHeading">Check Your <span class="gradient-text">Media</span></h2>
+        <p>Select an image or video to get started.</p>
+      </div>
+      <div class="detectors">
+        <article class="detector-card image" id="image-detector">
+          <div class="card-head">
+            <div class="iconbox" aria-hidden="true">▧</div>
+            <div><h3>AI Image Detector</h3><p>Choose an image for AI-origin analysis.</p></div>
+          </div>
+          <label class="dropzone" id="imageDrop" for="imageInput">
+            <span class="upload-symbol">⇧</span>
+            <strong>Drop an image here</strong>
+            <small>or <span class="browse-pink">browse files</span></small>
+          </label>
+          <input id="imageInput" type="file" accept="image/jpeg,image/png,image/webp" hidden>
+          <div class="preview" id="imagePreview">
+            <img id="imagePreviewImg" alt="Selected image preview">
+            <div class="preview-row"><span id="imageFileName"></span><button class="remove-btn" type="button" id="removeImage">Remove</button></div>
+          </div>
+          <div class="file-meta"><span>JPG · PNG · WEBP</span><span>Maximum: 10 MB</span></div>
+          <button class="analyze-btn" id="analyzeImage" type="button" disabled>⌕ &nbsp; Analyze Image</button>
+          <div class="status" id="imageStatus" role="status" aria-live="polite"></div>
+        </article>
+
+        <article class="detector-card video" id="video-detector">
+          <div class="card-head">
+            <div class="iconbox" aria-hidden="true">▶</div>
+            <div><h3>AI Video Detector</h3><p>Choose a video for frame-based analysis.</p></div>
+          </div>
+          <label class="dropzone" id="videoDrop" for="videoInput">
+            <span class="upload-symbol">⇧</span>
+            <strong>Drop a video here</strong>
+            <small>or <span class="browse-blue">browse files</span></small>
+          </label>
+          <input id="videoInput" type="file" accept="video/mp4,video/quicktime,video/webm" hidden>
+          <div class="preview" id="videoPreview">
+            <video id="videoPreviewPlayer" controls playsinline></video>
+            <div class="preview-row"><span id="videoFileName"></span><button class="remove-btn" type="button" id="removeVideo">Remove</button></div>
+          </div>
+          <div class="file-meta"><span>MP4 · MOV · WEBM</span><span>Maximum: 100 MB</span></div>
+          <button class="analyze-btn" id="analyzeVideo" type="button" disabled>▶ &nbsp; Analyze Video</button>
+          <div class="status" id="videoStatus" role="status" aria-live="polite"></div>
+        </article>
+      </div>
+      <div class="ad-slot" aria-label="Advertisement placement">ADVERTISEMENT SPACE · TOP BANNER<br><small>Ad code can be added here later</small></div>
+    </section>
+
+    <section class="container" aria-labelledby="featuresHeading">
+      <div class="section-title"><h2 id="featuresHeading">Why Choose <span class="gradient-text">Vexora?</span></h2><p>Designed to make media checks straightforward.</p></div>
+      <div class="features">
+        <div class="feature"><span class="feature-icon">✦</span><b>Clear Results</b><p>Results will include explanations and uncertainty where appropriate.</p></div>
+        <div class="feature"><span class="feature-icon">⚡</span><b>Simple Workflow</b><p>Choose a file and follow the analysis steps.</p></div>
+        <div class="feature"><span class="feature-icon">⌂</span><b>Privacy Focused</b><p>This starter page previews files locally in your browser.</p></div>
+        <div class="feature"><span class="feature-icon">▣</span><b>Mobile Friendly</b><p>Responsive layout for phones, tablets and desktops.</p></div>
+      </div>
+    </section>
+
+    <section class="container" id="how-it-works">
+      <div class="section-title"><h2>How It <span class="gradient-text">Works</span></h2><p>A simple three-step process.</p></div>
+      <div class="steps">
+        <div class="step"><span class="step-num">1</span><div><h3>Choose a file</h3><p>Select an image or video from your device.</p></div></div>
+        <div class="step"><span class="step-num">2</span><div><h3>Run analysis</h3><p>A detection model will examine supported media once connected.</p></div></div>
+        <div class="step"><span class="step-num">3</span><div><h3>Review findings</h3><p>Read the probability estimate and its limitations.</p></div></div>
+      </div>
+      <div class="notice"><strong>Important:</strong> AI detection is not perfectly reliable. Editing, compression, screenshots and new generative models can affect results. A detector should report likelihood and uncertainty, not claim absolute proof.</div>
+    </section>
+
+    <section class="container legal" id="privacy">
+      <article><h3>Privacy</h3><p>This starter version creates previews locally in your browser. It does not upload selected files to a Vexora server. When a detection engine is added, its data handling will be explained here before use.</p></article>
+      <article><h3>Terms & Limitations</h3><p>Vexora results are intended as informational signals, not forensic proof. Do not use an automated score alone to make consequential decisions about a person or a piece of media.</p></article>
+    </section>
+  </main>
+
+  <footer>
+    <div class="container footer-inner">
+      <a class="brand" href="#home"><span class="brand-mark">V</span><span>Vexora</span></a>
+      <p>© <span id="year"></span> Vexora. All rights reserved.</p>
+      <div class="footer-links"><a href="#privacy">Privacy</a><a href="#privacy">Terms</a><a href="#how-it-works">How it works</a></div>
+    </div>
+  </footer>
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+  <script>
+    (() => {
+      "use strict";
+      const $ = (id) => document.getElementById(id);
+      const MAX_IMAGE = 10 * 1024 * 1024;
+      const MAX_VIDEO = 100 * 1024 * 1024;
+      let imageUrl = null;
+      let videoUrl = null;
+      let toastTimer;
+
+      $("year").textContent = new Date().getFullYear();
+
+      const menuBtn = $("menuBtn");
+      const navLinks = $("navLinks");
+      menuBtn.addEventListener("click", () => {
+        const open = navLinks.classList.toggle("open");
+        menuBtn.setAttribute("aria-expanded", String(open));
+        menuBtn.textContent = open ? "×" : "☰";
+      });
+      navLinks.querySelectorAll("a").forEach(link => link.addEventListener("click", () => {
+        navLinks.classList.remove("open");
+        menuBtn.setAttribute("aria-expanded", "false");
+        menuBtn.textContent = "☰";
+      }));
+
+      function showToast(message) {
+        const toast = $("toast");
+        toast.textContent = message;
+        toast.classList.add("show");
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => toast.classList.remove("show"), 3500);
+      }
+      function formatSize(bytes) {
+        return bytes < 1024 * 1024 ? (bytes / 1024).toFixed(0) + " KB" : (bytes / (1024 * 1024)).toFixed(2) + " MB";
+      }
+      function showStatus(id, message) {
+        const el = $(id);
+        el.textContent = message;
+        el.classList.add("show");
+      }
+      function clearStatus(id) {
+        const el = $(id);
+        el.textContent = "";
+        el.classList.remove("show");
+      }
+
+      function setupDropzone(zoneId, inputId, handler) {
+        const zone = $(zoneId);
+        ["dragenter", "dragover"].forEach(eventName => zone.addEventListener(eventName, event => {
+          event.preventDefault();
+          zone.classList.add("dragover");
+        }));
+        ["dragleave", "drop"].forEach(eventName => zone.addEventListener(eventName, event => {
+          event.preventDefault();
+          zone.classList.remove("dragover");
+        }));
+        zone.addEventListener("drop", event => {
+          const file = event.dataTransfer && event.dataTransfer.files && event.dataTransfer.files[0];
+          if (file) handler(file);
+        });
+      }
+
+      function setImage(file) {
+        clearStatus("imageStatus");
+        if (!file) return;
+        const allowed = ["image/jpeg", "image/png", "image/webp"];
+        if (!allowed.includes(file.type)) return showToast("Please choose a JPG, PNG or WEBP image.");
+        if (file.size > MAX_IMAGE) return showToast("Image is larger than the 10 MB limit.");
+        if (imageUrl) URL.revokeObjectURL(imageUrl);
+        imageUrl = URL.createObjectURL(file);
+        $("imagePreviewImg").src = imageUrl;
+        $("imageFileName").textContent = file.name + " · " + formatSize(file.size);
+        $("imagePreview").classList.add("show");
+        $("analyzeImage").disabled = false;
+        $("imageInput").value = "";
+      }
+      function clearImage() {
+        if (imageUrl) URL.revokeObjectURL(imageUrl);
+        imageUrl = null;
+        $("imagePreviewImg").removeAttribute("src");
+        $("imagePreview").classList.remove("show");
+        $("analyzeImage").disabled = true;
+        clearStatus("imageStatus");
+      }
+      function setVideo(file) {
+        clearStatus("videoStatus");
+        if (!file) return;
+        const allowed = ["video/mp4", "video/quicktime", "video/webm"];
+        if (!allowed.includes(file.type)) return showToast("Please choose an MP4, MOV or WEBM video.");
+        if (file.size > MAX_VIDEO) return showToast("Video is larger than the 100 MB limit.");
+        if (videoUrl) URL.revokeObjectURL(videoUrl);
+        videoUrl = URL.createObjectURL(file);
+        $("videoPreviewPlayer").src = videoUrl;
+        $("videoFileName").textContent = file.name + " · " + formatSize(file.size);
+        $("videoPreview").classList.add("show");
+        $("analyzeVideo").disabled = false;
+        $("videoInput").value = "";
+      }
+      function clearVideo() {
+        if (videoUrl) URL.revokeObjectURL(videoUrl);
+        videoUrl = null;
+        $("videoPreviewPlayer").pause();
+        $("videoPreviewPlayer").removeAttribute("src");
+        $("videoPreviewPlayer").load();
+        $("videoPreview").classList.remove("show");
+        $("analyzeVideo").disabled = true;
+        clearStatus("videoStatus");
+      }
+
+      $("imageInput").addEventListener("change", event => setImage(event.target.files[0]));
+      $("videoInput").addEventListener("change", event => setVideo(event.target.files[0]));
+      $("removeImage").addEventListener("click", clearImage);
+      $("removeVideo").addEventListener("click", clearVideo);
+      $("analyzeImage").addEventListener("click", () => {
+        showStatus("imageStatus", "The image upload and local preview are working. The AI detection model is not connected yet, so Vexora will not invent an AI/real score. The next development step is to integrate and test a real detection model.");
+      });
+      $("analyzeVideo").addEventListener("click", () => {
+        showStatus("videoStatus", "The video upload and local preview are working. Video frame analysis and the AI detection model are not connected yet, so no AI/real score is being fabricated. These will be added and tested in the next development step.");
+      });
+
+      setupDropzone("imageDrop", "imageInput", setImage);
+      setupDropzone("videoDrop", "videoInput", setVideo);
+      window.addEventListener("beforeunload", () => {
+        if (imageUrl) URL.revokeObjectURL(imageUrl);
+        if (videoUrl) URL.revokeObjectURL(videoUrl);
+      });
+    })();
+  </script>
+</body>
+</html>
