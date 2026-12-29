@@ -73,7 +73,7 @@
     <section class="hero">
       <div class="eyebrow">IMAGE & VIDEO AI SCREENING</div>
       <h1>Real or AI?<br><em>Check the signals.</em></h1>
-      <p class="lead">Screen an image or sample frames from a video for possible AI-generated content. Analysis runs in your browser; your selected media is not uploaded to Vexora.</p>
+      <p class="lead">Screen an image or sample frames from a video for possible AI-generated content. Analysis runs in your browser; your selected media is not uploaded to Vexora. The AI engine downloads once and is cached on this device when browser storage allows.</p>
     </section>
 
     <section class="detector" id="detector">
@@ -84,7 +84,7 @@
 
       <div class="panel active" id="imagePanel">
         <h2>Check an image</h2>
-        <p class="desc">Supports JPG, PNG and WebP. Maximum file size: 10 MB.</p>
+        <p class="desc">Supports JPG, PNG and WebP. Maximum file size: 10 MB. The first model download is about 44 MB.</p>
         <div class="drop" id="imageDrop">
           <div class="symbol">▧</div><strong>Choose or drop an image</strong>
           <small>Your image stays on this device during analysis.</small>
@@ -98,7 +98,7 @@
 
       <div class="panel" id="videoPanel">
         <h2>Screen a video</h2>
-        <p class="desc">Supports MP4, MOV and WebM. Maximum file size: 100 MB. Vexora samples three frames; this is not full video-forensics analysis.</p>
+        <p class="desc">Supports browser-playable MP4, MOV and WebM. Maximum file size: 100 MB. Vexora samples three frames; this is not full video-forensics analysis.</p>
         <div class="drop" id="videoDrop">
           <div class="symbol">▶</div><strong>Choose or drop a video</strong>
           <small>Three representative frames will be checked locally.</small>
@@ -116,7 +116,7 @@
     <section class="features" id="how">
       <article class="feature"><div>⚡</div><b>Load only when needed</b><p>The detection engine loads after you press Analyze, rather than slowing down the first page view.</p></article>
       <article class="feature"><div>🔒</div><b>Browser-side analysis</b><p>Your chosen image or video is processed on your device and is not sent to Vexora's server.</p></article>
-      <article class="feature"><div>📱</div><b>Mobile-aware</b><p>Uses WebGPU when available and falls back to WebAssembly where supported.</p></article>
+      <article class="feature"><div>📱</div><b>Mobile-compatible</b><p>Uses the WebAssembly engine for broader browser compatibility on phones.</p></article>
     </section>
 
     <section class="info" id="privacy">
@@ -135,7 +135,10 @@
 (() => {
   'use strict';
 
-  const MODEL_URL = 'https://huggingface.co/TensorFold/detectra-v1/resolve/main/model.onnx';
+  const MODEL_URLS = [
+    'https://huggingface.co/TensorFold/detectra-v1/resolve/main/model.onnx?download=true',
+    'https://hf.co/TensorFold/detectra-v1/resolve/main/model.onnx?download=true'
+  ];
   const ORT_VERSION = '1.20.1';
   const DB_NAME = 'vexora-ai-detector-cache';
   const STORE_NAME = 'models';
@@ -159,7 +162,6 @@
   let imageUrl = null;
   let videoUrl = null;
   let sessionPromise = null;
-  let runtimePromise = null;
 
   function setResult(el, message, progress) {
     el.textContent = message;
@@ -174,12 +176,15 @@
   }
 
   function openDB() {
-    return new Promise((resolve, reject) => {
+    return new Promise(resolve => {
       if (!('indexedDB' in window)) return resolve(null);
       const req = indexedDB.open(DB_NAME, 1);
-      req.onupgradeneeded = () => req.result.createObjectStore(STORE_NAME);
+      req.onupgradeneeded = () => {
+        if (!req.result.objectStoreNames.contains(STORE_NAME)) req.result.createObjectStore(STORE_NAME);
+      };
       req.onsuccess = () => resolve(req.result);
       req.onerror = () => resolve(null);
+      req.onblocked = () => resolve(null);
     });
   }
 
@@ -187,10 +192,11 @@
     const db = await openDB();
     if (!db) return null;
     return new Promise(resolve => {
-      const tx = db.transaction(STORE_NAME, 'readonly');
-      const req = tx.objectStore(STORE_NAME).get('detectra-v1');
-      req.onsuccess = () => resolve(req.result || null);
-      req.onerror = () => resolve(null);
+      try {
+        const req = db.transaction(STORE_NAME, 'readonly').objectStore(STORE_NAME).get('detectra-v1');
+        req.onsuccess = () => { db.close(); resolve(req.result || null); };
+        req.onerror = () => { db.close(); resolve(null); };
+      } catch (_) { db.close(); resolve(null); }
     });
   }
 
@@ -198,86 +204,144 @@
     const db = await openDB();
     if (!db) return;
     await new Promise(resolve => {
-      const tx = db.transaction(STORE_NAME, 'readwrite');
-      tx.objectStore(STORE_NAME).put(buffer, 'detectra-v1');
-      tx.oncomplete = resolve;
-      tx.onerror = resolve;
+      try {
+        const tx = db.transaction(STORE_NAME, 'readwrite');
+        tx.objectStore(STORE_NAME).put(buffer, 'detectra-v1');
+        tx.oncomplete = () => { db.close(); resolve(); };
+        tx.onerror = () => { db.close(); resolve(); };
+        tx.onabort = () => { db.close(); resolve(); };
+      } catch (_) { db.close(); resolve(); }
+    });
+  }
+
+  async function clearCachedModel() {
+    const db = await openDB();
+    if (!db) return;
+    await new Promise(resolve => {
+      try {
+        const tx = db.transaction(STORE_NAME, 'readwrite');
+        tx.objectStore(STORE_NAME).delete('detectra-v1');
+        tx.oncomplete = () => { db.close(); resolve(); };
+        tx.onerror = () => { db.close(); resolve(); };
+        tx.onabort = () => { db.close(); resolve(); };
+      } catch (_) { db.close(); resolve(); }
     });
   }
 
   async function downloadModel(statusEl) {
     const cached = await readCachedModel();
-    if (cached) {
-      setResult(statusEl, 'Using the model saved in this browser. Preparing detector…');
+    if (cached instanceof ArrayBuffer && cached.byteLength > 10 * 1024 * 1024) {
+      setResult(statusEl, 'Using the model saved on this device…');
       return cached;
     }
+    if (cached) await clearCachedModel();
 
-    setResult(statusEl, 'First use: downloading the AI model (about 44 MB). Keep this page open…', 0);
-    const response = await fetch(MODEL_URL, { mode: 'cors', cache: 'force-cache' });
-    if (!response.ok) throw new Error('Model download failed (HTTP ' + response.status + ').');
-    if (!response.body || !response.body.getReader) {
-      const buffer = await response.arrayBuffer();
-      await cacheModel(buffer);
-      return buffer;
+    let lastError = null;
+    for (const modelUrl of MODEL_URLS) {
+      try {
+        setResult(statusEl, 'Connecting to the AI model server…');
+        const response = await fetch(modelUrl, { mode: 'cors', redirect: 'follow', cache: 'default' });
+        if (!response.ok) throw new Error('Model server HTTP ' + response.status);
+        const contentType = (response.headers.get('content-type') || '').toLowerCase();
+        if (contentType.includes('text/html')) throw new Error('The model server returned a webpage, not the model file.');
+
+        if (!response.body || !response.body.getReader) {
+          const buffer = await response.arrayBuffer();
+          if (buffer.byteLength < 10 * 1024 * 1024) throw new Error('The downloaded model is incomplete.');
+          await cacheModel(buffer);
+          return buffer;
+        }
+
+        const reader = response.body.getReader();
+        const chunks = [];
+        let received = 0;
+        const total = Number(response.headers.get('content-length')) || 43.7 * 1024 * 1024;
+        while (true) {
+          const part = await reader.read();
+          if (part.done) break;
+          chunks.push(part.value);
+          received += part.value.byteLength;
+          const pct = Math.min(99, Math.round(received / total * 100));
+          setResult(statusEl, 'Downloading AI model… ' + pct + '%', pct);
+        }
+        if (received < 10 * 1024 * 1024) throw new Error('The downloaded model is incomplete (' + received + ' bytes).');
+        const merged = new Uint8Array(received);
+        let offset = 0;
+        for (const chunk of chunks) { merged.set(chunk, offset); offset += chunk.byteLength; }
+        const buffer = merged.buffer;
+        await cacheModel(buffer);
+        return buffer;
+      } catch (err) {
+        lastError = err;
+      }
     }
-    const reader = response.body.getReader();
-    const chunks = [];
-    let received = 0;
-    const total = Number(response.headers.get('content-length')) || 44 * 1024 * 1024;
-    while (true) {
-      const part = await reader.read();
-      if (part.done) break;
-      chunks.push(part.value);
-      received += part.value.length;
-      setResult(statusEl, 'Downloading AI model… ' + Math.min(99, Math.round(received / total * 100)) + '%', received / total * 100);
-    }
-    const merged = new Uint8Array(received);
-    let offset = 0;
-    for (const chunk of chunks) { merged.set(chunk, offset); offset += chunk.length; }
-    const buffer = merged.buffer;
-    await cacheModel(buffer);
-    return buffer;
+    throw new Error('MODEL DOWNLOAD FAILED: ' + (lastError?.message || 'Could not connect to the model host.'));
   }
 
-  async function loadRuntime() {
-    if (runtimePromise) return runtimePromise;
-    runtimePromise = new Promise((resolve, reject) => {
-      const script = document.createElement('script');
-      const canGPU = !!navigator.gpu;
-      script.src = canGPU
-        ? `https://cdn.jsdelivr.net/npm/onnxruntime-web@${ORT_VERSION}/dist/ort.webgpu.min.js`
-        : `https://cdn.jsdelivr.net/npm/onnxruntime-web@${ORT_VERSION}/dist/ort.min.js`;
-      script.onload = () => {
-        if (!window.ort) return reject(new Error('AI runtime did not initialize.'));
-        window.ort.env.wasm.wasmPaths = `https://cdn.jsdelivr.net/npm/onnxruntime-web@${ORT_VERSION}/dist/`;
-        resolve({ ort: window.ort, canGPU });
-      };
-      script.onerror = () => reject(new Error('Could not load the AI runtime. Check your connection and try again.'));
-      document.head.append(script);
-    });
-    return runtimePromise;
+  async function loadRuntimeAndSession(modelBuffer, statusEl) {
+    const cdns = [
+      {
+        script: `https://cdn.jsdelivr.net/npm/onnxruntime-web@${ORT_VERSION}/dist/ort.wasm.min.js`,
+        base: `https://cdn.jsdelivr.net/npm/onnxruntime-web@${ORT_VERSION}/dist/`
+      },
+      {
+        script: `https://cdnjs.cloudflare.com/ajax/libs/onnxruntime-web/${ORT_VERSION}/ort.wasm.min.js`,
+        base: `https://cdnjs.cloudflare.com/ajax/libs/onnxruntime-web/${ORT_VERSION}/`
+      },
+      {
+        script: `https://unpkg.com/onnxruntime-web@${ORT_VERSION}/dist/ort.wasm.min.js`,
+        base: `https://unpkg.com/onnxruntime-web@${ORT_VERSION}/dist/`
+      }
+    ];
+    let lastError = null;
+
+    for (const cdn of cdns) {
+      let script = null;
+      try {
+        setResult(statusEl, 'Loading AI engine…');
+        try { delete window.ort; } catch (_) { window.ort = undefined; }
+        script = document.createElement('script');
+        script.src = cdn.script;
+        script.crossOrigin = 'anonymous';
+        await new Promise((resolve, reject) => {
+          script.onload = resolve;
+          script.onerror = () => reject(new Error('Could not load runtime script from ' + new URL(cdn.script).hostname));
+          document.head.append(script);
+        });
+
+        const ort = window.ort;
+        if (!ort?.InferenceSession || !ort?.Tensor) throw new Error('ONNX Runtime did not initialize.');
+        ort.env.wasm.wasmPaths = {
+          wasm: cdn.base + 'ort-wasm-simd-threaded.wasm',
+          mjs: cdn.base + 'ort-wasm-simd-threaded.mjs'
+        };
+        ort.env.wasm.numThreads = 1;
+        ort.env.wasm.proxy = false;
+        setResult(statusEl, 'Starting the AI model…');
+        const session = await ort.InferenceSession.create(modelBuffer, {
+          executionProviders: ['wasm'],
+          graphOptimizationLevel: 'all'
+        });
+        if (!session.inputNames?.length || !session.outputNames?.length) {
+          throw new Error('Model input/output information is missing.');
+        }
+        return { ort, session };
+      } catch (err) {
+        lastError = err;
+        if (script) script.remove();
+        try { delete window.ort; } catch (_) { window.ort = undefined; }
+      }
+    }
+    throw new Error('AI ENGINE FAILED: ' + (lastError?.message || 'All runtime CDNs failed.'));
   }
 
   async function getSession(statusEl) {
     if (sessionPromise) return sessionPromise;
     sessionPromise = (async () => {
-      const { ort, canGPU } = await loadRuntime();
       const model = await downloadModel(statusEl);
-      setResult(statusEl, 'Starting AI detector…');
-      if (canGPU) {
-        try {
-          return await ort.InferenceSession.create(model, {
-            executionProviders: ['webgpu'],
-            graphOptimizationLevel: 'all'
-          });
-        } catch (gpuError) {
-          setResult(statusEl, 'GPU mode unavailable. Switching to compatibility mode…');
-        }
-      }
-      return await ort.InferenceSession.create(model, {
-        executionProviders: ['wasm'],
-        graphOptimizationLevel: 'all'
-      });
+      const loaded = await loadRuntimeAndSession(model, statusEl);
+      window.ort = loaded.ort;
+      return loaded.session;
     })().catch(err => {
       sessionPromise = null;
       throw err;
@@ -324,10 +388,14 @@
     setResult(statusEl, 'Preparing image…');
     const tensorData = await imageToTensor(file);
     const input = new window.ort.Tensor('float32', tensorData, [1, 3, 384, 384]);
-    const outputs = await session.run({ pixel_values: input });
-    const output = outputs.logit || outputs[Object.keys(outputs)[0]];
-    const raw = output.data[0];
-    return sigmoid(Number(raw));
+    const inputName = session.inputNames[0];
+    const outputName = session.outputNames[0];
+    const outputs = await session.run({ [inputName]: input });
+    const output = outputs[outputName];
+    if (!output?.data?.length) throw new Error('The model returned an empty result.');
+    const raw = Number(output.data[0]);
+    if (!Number.isFinite(raw)) throw new Error('The model returned an invalid score.');
+    return sigmoid(raw);
   }
 
   function renderScore(el, score, prefix) {
@@ -402,10 +470,14 @@
           video.onerror = () => reject(new Error('Could not read a video frame.'));
           video.currentTime = times[i];
         });
+        if (!video.videoWidth || !video.videoHeight) throw new Error('The video frame has no readable dimensions.');
         const canvas = document.createElement('canvas');
-        canvas.width = video.videoWidth;
-        canvas.height = video.videoHeight;
-        canvas.getContext('2d').drawImage(video, 0, 0);
+        const frameScale = Math.min(1, 1280 / Math.max(video.videoWidth, video.videoHeight));
+        canvas.width = Math.max(1, Math.round(video.videoWidth * frameScale));
+        canvas.height = Math.max(1, Math.round(video.videoHeight * frameScale));
+        const frameContext = canvas.getContext('2d', { willReadFrequently: true });
+        if (!frameContext) throw new Error('Your browser could not prepare a video frame.');
+        frameContext.drawImage(video, 0, 0, canvas.width, canvas.height);
         const blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/jpeg', 0.92));
         if (!blob) throw new Error('Could not prepare a video frame.');
         const score = await analyzeImageFile(blob, statusEl);
@@ -425,11 +497,11 @@
     const btn = $('imageAnalyze'), out = $('imageResult');
     btn.disabled = true;
     try {
-      setResult(out, 'Starting image screening…');
+      setResult(out, 'Connecting to the AI engine…');
       const score = await analyzeImageFile(imageFile, out);
       renderScore(out, score);
     } catch (err) {
-      setResult(out, 'Analysis could not finish: ' + (err.message || 'Unknown error') + ' Please try a smaller file or a newer browser.');
+      setResult(out, 'Analysis could not finish: ' + (err.message || 'Unknown error') + ' If it says MODEL DOWNLOAD FAILED, the model host could not be reached. If it says AI ENGINE FAILED, the runtime CDN could not be reached.');
     } finally {
       btn.disabled = false;
     }
@@ -456,7 +528,7 @@
       note.textContent = 'These are separate image-model scores for three sampled frames. They are not a combined video score and do not establish whether the whole video is AI-generated.';
       out.append(note);
     } catch (err) {
-      setResult(out, 'Video screening could not finish: ' + (err.message || 'Unknown error') + ' Try a shorter or more compatible video.');
+      setResult(out, 'Video screening could not finish: ' + (err.message || 'Unknown error') + ' If it says MODEL DOWNLOAD FAILED, the model host could not be reached. If it says AI ENGINE FAILED, the runtime CDN could not be reached.');
     } finally {
       btn.disabled = false;
     }
