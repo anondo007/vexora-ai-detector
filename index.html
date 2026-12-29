@@ -135,10 +135,9 @@
 (() => {
   'use strict';
 
-  const MODEL_URLS = [
-    'https://huggingface.co/TensorFold/detectra-v1/resolve/main/model.onnx?download=true',
-    'https://hf.co/TensorFold/detectra-v1/resolve/main/model.onnx?download=true'
-  ];
+  // Same-origin endpoint: the Cloudflare Worker fetches the model server-side,
+  // avoiding browser CORS failures on Hugging Face's Xet redirect host.
+  const MODEL_URL = '/api/model';
   const ORT_VERSION = '1.20.1';
   const DB_NAME = 'vexora-ai-detector-cache';
   const STORE_NAME = 'models';
@@ -236,46 +235,52 @@
     }
     if (cached) await clearCachedModel();
 
-    let lastError = null;
-    for (const modelUrl of MODEL_URLS) {
-      try {
-        setResult(statusEl, 'Connecting to the AI model server…');
-        const response = await fetch(modelUrl, { mode: 'cors', redirect: 'follow', cache: 'default' });
-        if (!response.ok) throw new Error('Model server HTTP ' + response.status);
-        const contentType = (response.headers.get('content-type') || '').toLowerCase();
-        if (contentType.includes('text/html')) throw new Error('The model server returned a webpage, not the model file.');
+    try {
+      setResult(statusEl, 'Connecting securely to Vexora model relay…');
+      const response = await fetch(MODEL_URL, {
+        method: 'GET',
+        credentials: 'same-origin',
+        cache: 'no-store'
+      });
+      if (!response.ok) {
+        const detail = await response.text().catch(() => '');
+        throw new Error('Vexora model relay returned HTTP ' + response.status + (detail ? ': ' + detail.slice(0, 160) : ''));
+      }
+      const contentType = (response.headers.get('content-type') || '').toLowerCase();
+      if (contentType.includes('text/html') || contentType.includes('application/json')) {
+        const detail = await response.text().catch(() => 'Unexpected response');
+        throw new Error('Model relay returned an error response: ' + detail.slice(0, 160));
+      }
 
-        if (!response.body || !response.body.getReader) {
-          const buffer = await response.arrayBuffer();
-          if (buffer.byteLength < 10 * 1024 * 1024) throw new Error('The downloaded model is incomplete.');
-          await cacheModel(buffer);
-          return buffer;
-        }
-
-        const reader = response.body.getReader();
-        const chunks = [];
-        let received = 0;
-        const total = Number(response.headers.get('content-length')) || 43.7 * 1024 * 1024;
-        while (true) {
-          const part = await reader.read();
-          if (part.done) break;
-          chunks.push(part.value);
-          received += part.value.byteLength;
-          const pct = Math.min(99, Math.round(received / total * 100));
-          setResult(statusEl, 'Downloading AI model… ' + pct + '%', pct);
-        }
-        if (received < 10 * 1024 * 1024) throw new Error('The downloaded model is incomplete (' + received + ' bytes).');
-        const merged = new Uint8Array(received);
-        let offset = 0;
-        for (const chunk of chunks) { merged.set(chunk, offset); offset += chunk.byteLength; }
-        const buffer = merged.buffer;
+      if (!response.body || !response.body.getReader) {
+        const buffer = await response.arrayBuffer();
+        if (buffer.byteLength < 10 * 1024 * 1024) throw new Error('Downloaded model is incomplete (' + buffer.byteLength + ' bytes).');
         await cacheModel(buffer);
         return buffer;
-      } catch (err) {
-        lastError = err;
       }
+
+      const reader = response.body.getReader();
+      const chunks = [];
+      let received = 0;
+      const total = Number(response.headers.get('content-length')) || 43.7 * 1024 * 1024;
+      while (true) {
+        const part = await reader.read();
+        if (part.done) break;
+        chunks.push(part.value);
+        received += part.value.byteLength;
+        const pct = Math.min(99, Math.round(received / total * 100));
+        setResult(statusEl, 'Downloading AI model… ' + pct + '%', pct);
+      }
+      if (received < 10 * 1024 * 1024) throw new Error('Downloaded model is incomplete (' + received + ' bytes).');
+      const merged = new Uint8Array(received);
+      let offset = 0;
+      for (const chunk of chunks) { merged.set(chunk, offset); offset += chunk.byteLength; }
+      const buffer = merged.buffer;
+      await cacheModel(buffer);
+      return buffer;
+    } catch (err) {
+      throw new Error('MODEL DOWNLOAD FAILED: ' + (err?.message || 'Could not reach Vexora model relay.'));
     }
-    throw new Error('MODEL DOWNLOAD FAILED: ' + (lastError?.message || 'Could not connect to the model host.'));
   }
 
   async function loadRuntimeAndSession(modelBuffer, statusEl) {
